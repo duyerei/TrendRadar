@@ -47,10 +47,10 @@ def render_html_content(
     Returns:
         渲染后的 HTML 字符串
     """
-    # 默认区域顺序
-    default_region_order = ["hotlist", "rss", "new_items", "standalone", "ai_analysis"]
-    if region_order is None:
-        region_order = default_region_order
+    # 默认区域顺序（极简：仅展示四大板块）
+    # 注意：外部（AppContext / config）可能会显式传入 region_order，
+    # 这里为满足“仅四个框”的目标，强制只渲染 standalone。
+    region_order = ["standalone"]
 
     html = """
     <!DOCTYPE html>
@@ -65,25 +65,26 @@ def render_html_content(
             body {
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
                 margin: 0;
-                padding: 16px;
-                background: #fafafa;
-                color: #333;
-                line-height: 1.5;
+                padding: 24px;
+                background: #f8fafc;
+                color: #1e293b;
+                font-size: 16px;
+                line-height: 1.6;
             }
 
             .container {
-                max-width: 600px;
+                max-width: 1200px;
                 margin: 0 auto;
                 background: white;
-                border-radius: 12px;
+                border-radius: 16px;
                 overflow: hidden;
-                box-shadow: 0 2px 16px rgba(0,0,0,0.06);
+                box-shadow: 0 4px 24px rgba(0,0,0,0.08);
             }
 
             .header {
-                background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+                background: linear-gradient(135deg, #1e3a8a 0%, #3730a3 50%, #581c87 100%);
                 color: white;
-                padding: 32px 24px;
+                padding: 48px 40px;
                 text-align: center;
                 position: relative;
             }
@@ -126,17 +127,20 @@ def render_html_content(
             }
 
             .header-title {
-                font-size: 22px;
-                font-weight: 700;
-                margin: 0 0 20px 0;
+                font-size: 32px;
+                font-weight: 800;
+                margin: 0 0 24px 0;
+                letter-spacing: -0.5px;
             }
 
             .header-info {
                 display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: 16px;
-                font-size: 14px;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 24px;
+                font-size: 15px;
                 opacity: 0.95;
+                max-width: 800px;
+                margin: 0 auto;
             }
 
             .info-item {
@@ -156,11 +160,14 @@ def render_html_content(
             }
 
             .content {
-                padding: 24px;
+                padding: 40px;
             }
 
             .word-group {
-                margin-bottom: 40px;
+                margin-bottom: 32px;
+                background: #fafafa;
+                border-radius: 12px;
+                padding: 24px;
             }
 
             .word-group:first-child {
@@ -183,8 +190,8 @@ def render_html_content(
             }
 
             .word-name {
-                font-size: 17px;
-                font-weight: 600;
+                font-size: 20px;
+                font-weight: 700;
                 color: #1a1a1a;
             }
 
@@ -203,13 +210,20 @@ def render_html_content(
             }
 
             .news-item {
-                margin-bottom: 20px;
-                padding: 16px 0;
-                border-bottom: 1px solid #f5f5f5;
-                position: relative;
+                margin-bottom: 12px;
+                padding: 16px;
+                background: white;
+                border-radius: 8px;
+                border: 1px solid #e5e7eb;
                 display: flex;
                 gap: 12px;
                 align-items: center;
+                transition: all 0.2s ease;
+            }
+            
+            .news-item:hover {
+                border-color: #c7d2fe;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.04);
             }
 
             .news-item:last-child {
@@ -307,8 +321,8 @@ def render_html_content(
             }
 
             .news-title {
-                font-size: 15px;
-                line-height: 1.4;
+                font-size: 16px;
+                line-height: 1.5;
                 color: #1a1a1a;
                 margin: 0;
             }
@@ -614,7 +628,280 @@ def render_html_content(
                 overflow: hidden;
             }
 
-            /* 独立展示区样式 - 复用热点词汇统计区样式 */
+            /* ===== 四大板块样式 ===== */
+            .section-card {
+                margin-bottom: 32px;
+                background: white;
+                border-radius: 16px;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+                overflow: hidden;
+                border: 1px solid #e2e8f0;
+            }
+
+            .section-header {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                padding: 20px 24px;
+                background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+                border-bottom: 1px solid #e2e8f0;
+            }
+
+            .section-icon {
+                width: 48px;
+                height: 48px;
+                border-radius: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 24px;
+                flex-shrink: 0;
+            }
+
+            .section-icon.domestic {
+                background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+                color: white;
+            }
+
+            .section-icon.finance {
+                background: linear-gradient(135deg, #059669 0%, #047857 100%);
+                color: white;
+            }
+
+            .section-icon.tech {
+                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+                color: white;
+            }
+
+            .section-icon.crypto {
+                background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+                color: white;
+            }
+
+            .section-title-group {
+                flex: 1;
+            }
+
+            .section-title {
+                font-size: 22px;
+                font-weight: 700;
+                color: #1e293b;
+                margin-bottom: 4px;
+            }
+
+            .section-subtitle {
+                font-size: 14px;
+                color: #64748b;
+            }
+
+            .section-count {
+                font-size: 15px;
+                color: #64748b;
+                background: white;
+                padding: 6px 14px;
+                border-radius: 20px;
+                border: 1px solid #e2e8f0;
+            }
+
+            .section-body {
+                padding: 20px 24px;
+            }
+
+            /* 板块AI分析样式 */
+            .section-ai-analysis {
+                margin: 16px 24px 20px;
+                padding: 16px 20px;
+                background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);
+                border-radius: 12px;
+                border-left: 4px solid #3b82f6;
+            }
+
+            .section-ai-details {
+                margin: 0;
+            }
+
+            .section-ai-details summary {
+                list-style: none;
+                cursor: pointer;
+                user-select: none;
+            }
+
+            .section-ai-details summary::-webkit-details-marker {
+                display: none;
+            }
+
+            .section-ai-title {
+                font-size: 14px;
+                font-weight: 600;
+                color: #2563eb;
+                margin-bottom: 8px;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .section-ai-chevron {
+                margin-left: auto;
+                font-size: 12px;
+                color: #64748b;
+            }
+
+            .section-ai-content {
+                font-size: 15px;
+                line-height: 1.75;
+                color: #334155;
+            }
+
+            .ai-paragraph {
+                margin: 10px 0;
+            }
+
+            .ai-heading {
+                margin: 14px 0 8px;
+                font-size: 14px;
+                font-weight: 700;
+                color: #1e40af;
+            }
+
+            .ai-list {
+                margin: 8px 0 12px;
+                padding-left: 18px;
+            }
+
+            .ai-list li {
+                margin: 6px 0;
+            }
+
+            /* 板块来源切换 */
+            .source-tabs {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-bottom: 12px;
+                padding: 4px;
+                background: #f1f5f9;
+                border-radius: 10px;
+            }
+
+            .source-tab {
+                border: 1px solid transparent;
+                background: transparent;
+                color: #64748b;
+                font-size: 12px;
+                font-weight: 600;
+                padding: 8px 12px;
+                border-radius: 8px;
+                cursor: pointer;
+                transition: all 0.15s ease;
+                white-space: nowrap;
+            }
+
+            .source-tab:hover {
+                background: rgba(255,255,255,0.8);
+                color: #334155;
+            }
+
+            .source-tab.active {
+                background: white;
+                color: #1e40af;
+                border-color: #c7d2fe;
+                box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            }
+
+            .source-panel {
+                display: none;
+            }
+
+            .source-panel.active {
+                display: block;
+            }
+
+            /* 板块内新闻列表 */
+            .section-news-list {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .section-news-item {
+                display: flex;
+                align-items: flex-start;
+                gap: 12px;
+                padding: 12px 16px;
+                background: #f8fafc;
+                border-radius: 10px;
+                transition: all 0.2s ease;
+            }
+
+            .section-news-item:hover {
+                background: #f1f5f9;
+                transform: translateX(4px);
+            }
+
+            .news-rank {
+                width: 28px;
+                height: 28px;
+                border-radius: 6px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+                font-weight: 700;
+                flex-shrink: 0;
+                color: white;
+            }
+
+            .news-rank.top3 { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+            .news-rank.top10 { background: linear-gradient(135deg, #ea580c, #c2410c); }
+            .news-rank.normal { background: linear-gradient(135deg, #64748b, #475569); }
+
+            .news-info {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .news-title-line {
+                font-size: 16px;
+                line-height: 1.65;
+                color: #1e293b;
+                margin-bottom: 4px;
+                font-weight: 500;
+            }
+
+            .news-title-line a {
+                color: inherit;
+                text-decoration: none;
+            }
+
+            .news-title-line a:hover {
+                color: #2563eb;
+                text-decoration: underline;
+            }
+
+            .news-meta-line {
+                display: flex;
+                gap: 12px;
+                font-size: 13px;
+                color: #94a3b8;
+            }
+
+            .news-tag {
+                padding: 2px 8px;
+                border-radius: 4px;
+                font-size: 11px;
+                font-weight: 500;
+            }
+
+            .news-tag.domestic { background: #fee2e2; color: #dc2626; }
+            .news-tag.finance { background: #d1fae5; color: #059669; }
+            .news-tag.tech { background: #dbeafe; color: #2563eb; }
+            .news-tag.crypto { background: #fef3c7; color: #d97706; }
+
+            /* 资讯来源标签 */
+            .source-tag {
+                font-size: 13px;
+                color: #64748b;
+            }
             .standalone-section {
                 margin-top: 32px;
                 padding-top: 24px;
@@ -670,10 +957,10 @@ def render_html_content(
             /* AI 分析区块样式 */
             .ai-section {
                 margin-top: 32px;
-                padding: 24px;
-                background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-                border-radius: 12px;
-                border: 1px solid #bae6fd;
+                padding: 32px;
+                background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 50%, #fce7f3 100%);
+                border-radius: 16px;
+                border: 1px solid #c7d2fe;
             }
 
             .ai-section-header {
@@ -684,9 +971,9 @@ def render_html_content(
             }
 
             .ai-section-title {
-                font-size: 18px;
-                font-weight: 600;
-                color: #0369a1;
+                font-size: 24px;
+                font-weight: 700;
+                color: #3730a3;
             }
 
             .ai-section-badge {
@@ -738,6 +1025,7 @@ def render_html_content(
         <div class="container">
             <div class="header">
                 <div class="save-buttons">
+                    <button class="save-btn" onclick="requestAIAnalysis()">AI 解读</button>
                     <button class="save-btn" onclick="saveAsImage()">保存为图片</button>
                     <button class="save-btn" onclick="saveAsMultipleImages()">分段保存</button>
                 </div>
@@ -1085,44 +1373,21 @@ def render_html_content(
                 </div>"""
         return rss_html
 
-    # 生成独立展示区内容
+    # 生成独立展示区内容 - 四大板块（四个框）
     def render_standalone_html(data: Optional[Dict]) -> str:
-        """渲染独立展示区 HTML（复用热点词汇统计区样式）
+        """渲染独立展示区 HTML（四大板块：国内头条/全球AI科技头条/全球财经头条/币圈头条）
 
         Args:
             data: 独立展示数据，格式：
                 {
-                    "platforms": [
-                        {
-                            "id": "zhihu",
-                            "name": "知乎热榜",
-                            "items": [
-                                {
-                                    "title": "标题",
-                                    "url": "链接",
-                                    "rank": 1,
-                                    "ranks": [1, 2, 1],
-                                    "first_time": "08:00",
-                                    "last_time": "12:30",
-                                    "count": 3,
-                                }
-                            ]
-                        }
-                    ],
-                    "rss_feeds": [
-                        {
-                            "id": "hacker-news",
-                            "name": "Hacker News",
-                            "items": [
-                                {
-                                    "title": "标题",
-                                    "url": "链接",
-                                    "published_at": "2025-01-07T08:00:00",
-                                    "author": "作者",
-                                }
-                            ]
-                        }
-                    ]
+                    "platforms": [...],
+                    "rss_feeds": [...],
+                    "section_analyses": {  # 各板块AI分析
+                        "domestic": "分析文本",
+                        "finance": "分析文本",
+                        "tech": "分析文本",
+                        "crypto": "分析文本"
+                    }
                 }
 
         Returns:
@@ -1133,182 +1398,332 @@ def render_html_content(
 
         platforms = data.get("platforms", [])
         rss_feeds = data.get("rss_feeds", [])
+        section_analyses = data.get("section_analyses", {})
 
         if not platforms and not rss_feeds:
             return ""
 
-        # 计算总条目数
-        total_platform_items = sum(len(p.get("items", [])) for p in platforms)
-        total_rss_items = sum(len(f.get("items", [])) for f in rss_feeds)
-        total_count = total_platform_items + total_rss_items
+        # ===== 定义四大板块分类（仅展示四块，未归类的 RSS 不展示，保持简洁） =====
+        # 国内头条 - 国内平台热榜
+        DOMESTIC_PLATFORM_IDS = {
+            "toutiao",
+            "baidu",
+            "weibo",
+            "zhihu",
+            "douyin",
+            "tieba",
+            "bilibili-hot-search",
+            "thepaper",
+            "ifeng",
+        }
 
+        # 全球财经头条 - 财经平台热榜 + 财经资讯 RSS
+        FINANCE_PLATFORM_IDS = {"cls-hot", "wallstreetcn-hot"}
+
+        # 全球财经头条 - 财经资讯 RSS
+        GLOBAL_FINANCE_RSS_IDS = {"yahoo-finance", "reuters"}
+
+        # 全球 AI 科技头条 - 科技/AI RSS + X 热榜
+        GLOBAL_AI_TECH_RSS_IDS = {
+            "hacker-news",
+            "techcrunch",
+            "the-verge",
+            "wired",
+            "ars-technica",
+            "bbc-tech",
+            "ai-arxiv",
+            "x-trending",  # X(Twitter) 热榜
+        }
+
+        # 币圈头条 - 加密货币 RSS
+        CRYPTO_RSS_IDS = {"coindesk", "cointelegraph"}
+
+        # ===== 过滤垃圾标题关键词 =====
+        SPAM_KEYWORDS = [
+            "优惠", "促销", "打折", "满减", "优惠券", "限时", "秒杀",
+            "点击领取", "立即抢购", "免费领", "0元", "特价", "清仓",
+            "甩卖", "买一送一", "第二件半价", "充值", "返现", "红包",
+            "广告", "推广", "赞助", "推广链接", " Affiliate", "ad ",
+            "click here", "limited time", "sale", "discount", "coupon"
+        ]
+
+        def is_valid_title(title: str) -> bool:
+            """检查标题是否有效（非广告/推广）"""
+            if not title:
+                return False
+            title_lower = title.lower()
+            for keyword in SPAM_KEYWORDS:
+                if keyword in title_lower or keyword in title:
+                    return False
+            return True
+
+        # ===== 分类并过滤数据 =====
+        def filter_source_items(source: Dict) -> Optional[Dict]:
+            filtered_items = []
+            for news in source.get("items", []):
+                if is_valid_title(news.get("title", "")):
+                    filtered_items.append(news)
+            if not filtered_items:
+                return None
+            return {**source, "items": filtered_items}
+
+        # 国内头条：仅平台
+        domestic_items: List[Dict] = []
+        for platform in platforms:
+            platform_id = platform.get("id", "")
+            if platform_id and platform_id not in DOMESTIC_PLATFORM_IDS:
+                continue
+            filtered = filter_source_items(platform)
+            if filtered:
+                domestic_items.append(filtered)
+
+        # 财经头条：平台热榜（保证有内容）
+        global_finance_items: List[Dict] = []
+        for platform in platforms:
+            platform_id = platform.get("id", "")
+            if platform_id and platform_id not in FINANCE_PLATFORM_IDS:
+                continue
+            filtered = filter_source_items(platform)
+            if filtered:
+                global_finance_items.append(filtered)
+
+        # RSS 分类到三个全球板块
+        global_ai_tech_items: List[Dict] = []
+        crypto_items: List[Dict] = []
+
+        for feed in rss_feeds:
+            feed_id = feed.get("id", "")
+            filtered = filter_source_items(feed)
+            if not filtered:
+                continue
+
+            if feed_id in GLOBAL_AI_TECH_RSS_IDS:
+                global_ai_tech_items.append(filtered)
+            elif feed_id in GLOBAL_FINANCE_RSS_IDS:
+                global_finance_items.append(filtered)
+            elif feed_id in CRYPTO_RSS_IDS:
+                crypto_items.append(filtered)
+
+        # 计算各板块数量
+        def count_news(items):
+            return sum(len(item.get("items", [])) for item in items)
+
+        counts = {
+            "domestic": count_news(domestic_items),
+            "finance": count_news(global_finance_items),
+            "tech": count_news(global_ai_tech_items),
+            "crypto": count_news(crypto_items)
+        }
+
+        total_count = sum(counts.values())
         if total_count == 0:
             return ""
 
-        standalone_html = f"""
-                <div class="standalone-section">
-                    <div class="standalone-section-header">
-                        <div class="standalone-section-title">独立展示区</div>
-                        <div class="standalone-section-count">{total_count} 条</div>
+        # ===== 渲染板块 =====
+        display_limit = 15
+
+        def format_ai_text(text: str) -> str:
+            if not text:
+                return ""
+            lines = [l.rstrip() for l in str(text).splitlines()]
+            html_parts: List[str] = []
+            in_list = False
+
+            def close_list() -> None:
+                nonlocal in_list
+                if in_list:
+                    html_parts.append("</ul>")
+                    in_list = False
+
+            for raw in lines:
+                line = raw.strip()
+                if not line:
+                    close_list()
+                    continue
+
+                if line.startswith("###") or line.startswith("##"):
+                    close_list()
+                    title = line.lstrip("#").strip()
+                    html_parts.append(f'<div class="ai-heading">{html_escape(title)}</div>')
+                    continue
+
+                is_bullet = line.startswith("-") or line.startswith("•")
+                is_numbered = False
+                if len(line) >= 2 and line[0].isdigit() and (line[1] in [".", "、", ")"]):
+                    is_numbered = True
+
+                if is_bullet or is_numbered:
+                    if not in_list:
+                        html_parts.append('<ul class="ai-list">')
+                        in_list = True
+                    content = line.lstrip("-•").strip()
+                    html_parts.append(f"<li>{html_escape(content)}</li>")
+                    continue
+
+                close_list()
+                html_parts.append(f'<div class="ai-paragraph">{html_escape(line)}</div>')
+
+            close_list()
+            return "\n".join(html_parts)
+
+        def resolve_section_analysis(section_id: str) -> str:
+            # 优先使用外部提供的板块解读
+            analysis = section_analyses.get(section_id, "") if isinstance(section_analyses, dict) else ""
+            if analysis:
+                return analysis
+
+            # 兜底：从全局 ai_analysis 中抽取，确保每块都有内容
+            if not ai_analysis:
+                return ""
+
+            # AIAnalysisResult: core_trends / sentiment_controversy / signals / rss_insights / outlook_strategy
+            if section_id == "domestic":
+                return getattr(ai_analysis, "core_trends", "") or getattr(ai_analysis, "sentiment_controversy", "")
+            if section_id == "tech":
+                return getattr(ai_analysis, "signals", "") or getattr(ai_analysis, "rss_insights", "")
+            if section_id == "finance":
+                return getattr(ai_analysis, "outlook_strategy", "") or getattr(ai_analysis, "core_trends", "")
+            if section_id == "crypto":
+                return getattr(ai_analysis, "sentiment_controversy", "") or getattr(ai_analysis, "signals", "")
+            return ""
+
+        def render_section(section_id, section_name, icon_class, items, count):
+            # 四个框固定展示：即使无数据也渲染，保持页面结构稳定
+
+            # 获取AI分析
+            section_ai = resolve_section_analysis(section_id)
+
+            subtitle_sources = " · ".join([item.get("name", "") for item in (items or [])[:3] if item.get("name")])
+            if not subtitle_sources:
+                subtitle_sources = "暂无数据源"
+
+            shown_count = min(count, display_limit)
+            count_text = f"{shown_count} 条" if count <= display_limit else f"{shown_count}/{count} 条"
+
+            section_html = f"""
+                <div class="section-card">
+                    <div class="section-header">
+                        <div class="section-icon {icon_class}">{section_name[0]}</div>
+                        <div class="section-title-group">
+                            <div class="section-title">{section_name}</div>
+                            <div class="section-subtitle">{html_escape(subtitle_sources)}</div>
+                        </div>
+                        <div class="section-count">{count_text}</div>
                     </div>"""
 
-        # 渲染热榜平台（复用 word-group 结构）
-        for platform in platforms:
-            platform_name = platform.get("name", platform.get("id", ""))
-            items = platform.get("items", [])
-            if not items:
-                continue
-
-            standalone_html += f"""
-                    <div class="standalone-group">
-                        <div class="standalone-header">
-                            <div class="standalone-name">{html_escape(platform_name)}</div>
-                            <div class="standalone-count">{len(items)} 条</div>
-                        </div>"""
-
-            # 渲染每个条目（复用 news-item 结构）
-            for j, item in enumerate(items, 1):
-                title = item.get("title", "")
-                url = item.get("url", "") or item.get("mobileUrl", "")
-                rank = item.get("rank", 0)
-                ranks = item.get("ranks", [])
-                first_time = item.get("first_time", "")
-                last_time = item.get("last_time", "")
-                count = item.get("count", 1)
-
-                standalone_html += f"""
-                        <div class="news-item">
-                            <div class="news-number">{j}</div>
-                            <div class="news-content">
-                                <div class="news-header">"""
-
-                # 排名显示（复用 rank-num 样式，无 # 前缀）
-                if ranks:
-                    min_rank = min(ranks)
-                    max_rank = max(ranks)
-
-                    # 确定排名等级
-                    if min_rank <= 3:
-                        rank_class = "top"
-                    elif min_rank <= 10:
-                        rank_class = "high"
-                    else:
-                        rank_class = ""
-
-                    if min_rank == max_rank:
-                        rank_text = str(min_rank)
-                    else:
-                        rank_text = f"{min_rank}-{max_rank}"
-
-                    standalone_html += f'<span class="rank-num {rank_class}">{rank_text}</span>'
-                elif rank > 0:
-                    if rank <= 3:
-                        rank_class = "top"
-                    elif rank <= 10:
-                        rank_class = "high"
-                    else:
-                        rank_class = ""
-                    standalone_html += f'<span class="rank-num {rank_class}">{rank}</span>'
-
-                # 时间显示（复用 time-info 样式，将 HH-MM 转换为 HH:MM）
-                if first_time and last_time and first_time != last_time:
-                    first_time_display = convert_time_for_display(first_time)
-                    last_time_display = convert_time_for_display(last_time)
-                    standalone_html += f'<span class="time-info">{html_escape(first_time_display)}~{html_escape(last_time_display)}</span>'
-                elif first_time:
-                    first_time_display = convert_time_for_display(first_time)
-                    standalone_html += f'<span class="time-info">{html_escape(first_time_display)}</span>'
-
-                # 出现次数（复用 count-info 样式）
-                if count > 1:
-                    standalone_html += f'<span class="count-info">{count}次</span>'
-
-                standalone_html += """
-                                </div>
-                                <div class="news-title">"""
-
-                # 标题和链接（复用 news-link 样式）
-                escaped_title = html_escape(title)
-                if url:
-                    escaped_url = html_escape(url)
-                    standalone_html += f'<a href="{escaped_url}" target="_blank" class="news-link">{escaped_title}</a>'
-                else:
-                    standalone_html += escaped_title
-
-                standalone_html += """
-                                </div>
-                            </div>
-                        </div>"""
-
-            standalone_html += """
+            # AI分析区块
+            if section_ai:
+                section_html += f"""
+                    <div class="section-ai-analysis">
+                        <details class="section-ai-details" open>
+                            <summary class="section-ai-title">🤖 AI 智能解读<span class="section-ai-chevron">点击收起/展开</span></summary>
+                            <div class="section-ai-content">{format_ai_text(section_ai)}</div>
+                        </details>
                     </div>"""
 
-        # 渲染 RSS 源（复用相同结构）
-        for feed in rss_feeds:
-            feed_name = feed.get("name", feed.get("id", ""))
-            items = feed.get("items", [])
-            if not items:
-                continue
+            section_html += """
+                    <div class="section-body">
+                        <div class="section-news-list">"""
 
-            standalone_html += f"""
-                    <div class="standalone-group">
-                        <div class="standalone-header">
-                            <div class="standalone-name">{html_escape(feed_name)}</div>
-                            <div class="standalone-count">{len(items)} 条</div>
-                        </div>"""
+            if not items or count == 0:
+                section_html += """
+                            <div class="section-news-item">
+                                <div class="news-rank normal">—</div>
+                                <div class="news-info">
+                                    <div class="news-title-line">暂无数据</div>
+                                    <div class="news-meta-line">可在 config/config.yaml 的 RSS 源中启用对应订阅源</div>
+                                </div>
+                            </div>"""
+            else:
+                # 来源 Tab
+                section_html += '<div class="source-tabs" role="tablist">'
+                for idx, src in enumerate(items):
+                    src_name = src.get("name", src.get("id", ""))
+                    active = "active" if idx == 0 else ""
+                    section_html += (
+                        f'<button class="source-tab {active}" '
+                        f'data-section="{html_escape(section_id)}" data-index="{idx}" '
+                        f'onclick="switchSource(\'{html_escape(section_id)}\', {idx})" '
+                        f'type="button">{html_escape(src_name)}</button>'
+                    )
+                section_html += "</div>"
 
-            for j, item in enumerate(items, 1):
-                title = item.get("title", "")
-                url = item.get("url", "")
-                published_at = item.get("published_at", "")
-                author = item.get("author", "")
+                # 来源 Panel
+                for idx, source in enumerate(items):
+                    src_name = source.get("name", source.get("id", ""))
+                    panel_active = "active" if idx == 0 else ""
+                    section_html += f'<div class="source-panel {panel_active}" data-section="{html_escape(section_id)}" data-index="{idx}">' \
+                                    f'<div class="news-meta-line" style="margin: 6px 0 12px;">当前来源：{html_escape(src_name)}（最多显示 {display_limit} 条）</div>'
 
-                standalone_html += f"""
-                        <div class="news-item">
-                            <div class="news-number">{j}</div>
-                            <div class="news-content">
-                                <div class="news-header">"""
+                    rank_counter = 1
+                    shown = 0
+                    for news in source.get("items", []):
+                        if shown >= display_limit:
+                            break
 
-                # 时间显示（格式化 ISO 时间）
-                if published_at:
-                    try:
-                        from datetime import datetime as dt
-                        if "T" in published_at:
-                            dt_obj = dt.fromisoformat(published_at.replace("Z", "+00:00"))
-                            time_display = dt_obj.strftime("%m-%d %H:%M")
+                        title = news.get("title", "")
+                        url = news.get("url", "") or news.get("mobileUrl", "")
+                        rank = news.get("rank", 0)
+                        time_info = news.get("time_display", "") or news.get("published_at", "")
+
+                        # 格式化时间
+                        if time_info and "T" in time_info:
+                            try:
+                                from datetime import datetime as dt
+                                dt_obj = dt.fromisoformat(time_info.replace("Z", "+00:00"))
+                                time_info = dt_obj.strftime("%m-%d %H:%M")
+                            except:
+                                pass
+
+                        # 排名样式
+                        if rank <= 3 and rank > 0:
+                            rank_class = "top3"
+                        elif rank <= 10 and rank > 0:
+                            rank_class = "top10"
                         else:
-                            time_display = published_at
-                    except:
-                        time_display = published_at
+                            rank_class = "normal"
 
-                    standalone_html += f'<span class="time-info">{html_escape(time_display)}</span>'
+                        rank_display = rank if rank > 0 else rank_counter
 
-                # 作者显示
-                if author:
-                    standalone_html += f'<span class="source-name">{html_escape(author)}</span>'
+                        title_html = html_escape(title)
+                        if url:
+                            title_html = f'<a href="{html_escape(url)}" target="_blank">{title_html}</a>'
 
-                standalone_html += """
+                        meta_parts = []
+                        if src_name:
+                            meta_parts.append(f'<span class="source-tag">{html_escape(src_name)}</span>')
+                        if time_info:
+                            meta_parts.append(time_info)
+
+                        meta_html = " · ".join(meta_parts)
+
+                        section_html += f"""
+                            <div class="section-news-item">
+                                <div class="news-rank {rank_class}">{rank_display}</div>
+                                <div class="news-info">
+                                    <div class="news-title-line">{title_html}</div>
+                                    <div class="news-meta-line">{meta_html}</div>
                                 </div>
-                                <div class="news-title">"""
+                            </div>"""
+                        rank_counter += 1
+                        shown += 1
 
-                escaped_title = html_escape(title)
-                if url:
-                    escaped_url = html_escape(url)
-                    standalone_html += f'<a href="{escaped_url}" target="_blank" class="news-link">{escaped_title}</a>'
-                else:
-                    standalone_html += escaped_title
+                    section_html += "</div>"
 
-                standalone_html += """
-                                </div>
-                            </div>
-                        </div>"""
-
-            standalone_html += """
-                    </div>"""
-
-        standalone_html += """
+            section_html += """
+                        </div>
+                    </div>
                 </div>"""
-        return standalone_html
+            return section_html
+
+        # 渲染四大板块
+        html_parts = []
+        html_parts.append(render_section("domestic", "国内头条", "domestic", domestic_items, counts["domestic"]))
+        html_parts.append(render_section("tech", "全球AI科技头条", "tech", global_ai_tech_items, counts["tech"]))
+        html_parts.append(render_section("finance", "全球财经头条", "finance", global_finance_items, counts["finance"]))
+        html_parts.append(render_section("crypto", "币圈头条", "crypto", crypto_items, counts["crypto"]))
+
+        return "\n".join(filter(None, html_parts))
 
     # 生成 RSS 统计和新增 HTML
     rss_stats_html = render_rss_stats_html(rss_items, "RSS 订阅更新") if rss_items else ""
@@ -1385,6 +1800,117 @@ def render_html_content(
         </div>
 
         <script>
+            async function requestAIAnalysis() {
+                const button = event.target;
+                const originalText = button.textContent;
+                
+                try {
+                    button.textContent = 'AI Analyzing...';
+                    button.disabled = true;
+                    
+                    // Call backend API for AI analysis
+                    const response = await fetch('http://localhost:3334/api/analyze', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({})
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                        // Create modal to display AI analysis
+                        const modal = document.createElement('div');
+                        modal.style.cssText = `
+                            position: fixed;
+                            top: 0; left: 0; width: 100%; height: 100%;
+                            background: rgba(0,0,0,0.5);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            z-index: 10000;
+                        `;
+                        
+                        const content = document.createElement('div');
+                        content.style.cssText = `
+                            background: white;
+                            padding: 24px;
+                            border-radius: 12px;
+                            max-width: 800px;
+                            max-height: 80vh;
+                            overflow-y: auto;
+                            box-shadow: 0 4px 24px rgba(0,0,0,0.2);
+                        `;
+                        
+                        // Format content with simple markdown-like styling
+                        let formattedContent = result.content
+                            .replace(/### (.+)/g, '<h3 style="color: #2563eb; margin: 16px 0 8px;">$1</h3>')
+                            .replace(/- (.+)/g, '<li style="margin: 4px 0;">$1</li>')
+                            .replace(/\n\n/g, '<br><br>');
+                        
+                        content.innerHTML = `
+                            <h2 style="margin: 0 0 16px; color: #1e3a8a;">AI Analysis Report</h2>
+                            <div style="font-size: 15px; line-height: 1.7; color: #334155;">${formattedContent}</div>
+                            <button onclick="this.parentElement.parentElement.remove()" 
+                                style="margin-top: 16px; padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                                Close
+                            </button>
+                        `;
+                        
+                        modal.appendChild(content);
+                        document.body.appendChild(modal);
+                        
+                        // Close modal when clicking outside
+                        modal.addEventListener('click', (e) => {
+                            if (e.target === modal) modal.remove();
+                        });
+                        
+                        button.textContent = 'Analysis Complete';
+                    } else {
+                        alert('AI Analysis Failed: ' + (result.error || 'Unknown error'));
+                        button.textContent = originalText;
+                    }
+                    
+                    setTimeout(() => {
+                        button.disabled = false;
+                    }, 2000);
+                    
+                } catch (error) {
+                    console.error('AI Analysis Error:', error);
+                    alert('AI Analysis Failed: ' + error.message + '\n\nPlease ensure the API server is running:\npython ai_analysis_api.py');
+                    button.textContent = 'Analysis Failed';
+                    setTimeout(() => {
+                        button.textContent = originalText;
+                        button.disabled = false;
+                    }, 2000);
+                }
+            }
+
+            function switchSource(sectionId, index) {
+                // 切换 tab
+                const tabs = document.querySelectorAll(`.source-tab[data-section="${sectionId}"]`);
+                tabs.forEach((t) => {
+                    const idx = Number(t.getAttribute('data-index'));
+                    if (idx === index) {
+                        t.classList.add('active');
+                    } else {
+                        t.classList.remove('active');
+                    }
+                });
+
+                // 切换 panel
+                const panels = document.querySelectorAll(`.source-panel[data-section="${sectionId}"]`);
+                panels.forEach((p) => {
+                    const idx = Number(p.getAttribute('data-index'));
+                    if (idx === index) {
+                        p.classList.add('active');
+                    } else {
+                        p.classList.remove('active');
+                    }
+                });
+            }
+
             async function saveAsImage() {
                 const button = event.target;
                 const originalText = button.textContent;
