@@ -1,10 +1,13 @@
 """AI Analysis API Server - 为 AI 解读按钮提供后端服务"""
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict
 import sys
 import os
+import subprocess
+import time
 
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,6 +34,64 @@ class AIAnalysisResponse(BaseModel):
     content: str
     error: Optional[str] = None
 
+
+HOME_HTML = """
+<!doctype html>
+<html lang=\"zh\">
+<head>
+  <meta charset=\"utf-8\" />
+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
+  <title>TrendRadar 控制台</title>
+  <style>
+    body { font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,'PingFang SC','Microsoft YaHei',sans-serif; background:#f8fafc; color:#0f172a; }
+    .wrap { max-width: 900px; margin: 40px auto; padding: 0 16px; }
+    .card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:20px; box-shadow:0 4px 16px rgba(15,23,42,0.06); }
+    h1 { margin: 0 0 12px; font-size: 22px; }
+    p { margin: 6px 0 12px; color:#475569; }
+    button { background:#2563eb; color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:600; }
+    button:disabled { background:#94a3b8; cursor:not-allowed; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    .status { margin-top:12px; font-size:13px; color:#475569; }
+    a { color:#2563eb; text-decoration:none; font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class=\"wrap\">
+    <div class=\"card\">
+      <h1>TrendRadar 控制台</h1>
+      <p>在此页面可一键刷新数据并查看最新报告。</p>
+      <div class=\"row\">
+        <button id=\"refreshBtn\" onclick=\"refreshReport()\">刷新内容</button>
+        <a href=\"/report\" target=\"_blank\">打开最新报告</a>
+      </div>
+      <div id=\"status\" class=\"status\">状态：等待操作</div>
+    </div>
+  </div>
+  <script>
+    async function refreshReport() {
+      const btn = document.getElementById('refreshBtn');
+      const status = document.getElementById('status');
+      btn.disabled = true;
+      status.textContent = '状态：正在刷新，请稍候...';
+      try {
+        const res = await fetch('/api/refresh', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          status.textContent = `状态：刷新完成（${data.duration}s） - ${data.report_path}`;
+        } else {
+          status.textContent = `状态：刷新失败 - ${data.error || '未知错误'}`;
+        }
+      } catch (e) {
+        status.textContent = '状态：刷新失败 - ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
+"""
+
 # Global context cache
 _ctx = None
 
@@ -40,6 +101,49 @@ def get_context():
         _ctx = AppContext()
         _ctx.initialize()
     return _ctx
+
+
+def _project_root() -> str:
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _latest_report_path() -> str:
+    return os.path.join(_project_root(), "output", "html", "latest", "current.html")
+
+
+def _index_path() -> str:
+    return os.path.join(_project_root(), "index.html")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home_page():
+    """控制台主页"""
+    return HOME_HTML
+
+
+@app.get("/report")
+async def get_latest_report():
+    """获取最新报告"""
+    report_path = _latest_report_path()
+    if not os.path.exists(report_path):
+        return JSONResponse({"success": False, "error": "report_not_found"}, status_code=404)
+    return FileResponse(report_path, media_type="text/html")
+
+
+@app.post("/api/refresh")
+async def refresh_report():
+    """触发抓取并更新 index.html"""
+    start = time.time()
+    try:
+        subprocess.run([sys.executable, "-m", "trendradar"], cwd=_project_root(), check=True)
+        report_path = _latest_report_path()
+        if os.path.exists(report_path):
+            with open(report_path, "rb") as src, open(_index_path(), "wb") as dst:
+                dst.write(src.read())
+        duration = round(time.time() - start, 2)
+        return {"success": True, "duration": duration, "report_path": report_path}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 @app.post("/api/analyze", response_model=AIAnalysisResponse)
 async def analyze_news(request: AIAnalysisRequest):

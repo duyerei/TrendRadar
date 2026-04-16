@@ -27,6 +27,9 @@ def render_html_content(
     standalone_data: Optional[Dict] = None,
     ai_analysis: Optional[Any] = None,
     show_new_section: bool = True,
+    sentiment_map: Optional[Dict[str, str]] = None,
+    page_title: str = "热点新闻分析",
+    nav_links: Optional[List[Dict]] = None,
 ) -> str:
     """渲染HTML内容
 
@@ -47,10 +50,11 @@ def render_html_content(
     Returns:
         渲染后的 HTML 字符串
     """
-    # 默认区域顺序（极简：仅展示四大板块）
-    # 注意：外部（AppContext / config）可能会显式传入 region_order，
-    # 这里为满足“仅四个框”的目标，强制只渲染 standalone。
-    region_order = ["standalone"]
+    # 使用传入的 region_order，若未传入则使用默认顺序（不含 ai_analysis）
+    if not region_order:
+        region_order = ["new_items", "hotlist", "rss", "standalone"]
+    # 始终从渲染中排除 ai_analysis 区域
+    region_order = [r for r in region_order if r != "ai_analysis"]
 
     html = """
     <!DOCTYPE html>
@@ -126,6 +130,29 @@ def render_html_content(
                 cursor: not-allowed;
             }
 
+            /* 页面导航栏 */
+            .page-nav {
+                display: flex;
+                justify-content: center;
+                gap: 12px;
+                margin: 12px 0 0;
+            }
+            .page-nav-link {
+                color: rgba(255,255,255,0.85);
+                background: rgba(255,255,255,0.15);
+                border: 1px solid rgba(255,255,255,0.3);
+                padding: 6px 18px;
+                border-radius: 20px;
+                font-size: 13px;
+                font-weight: 500;
+                text-decoration: none;
+                transition: all 0.2s;
+            }
+            .page-nav-link:hover {
+                background: rgba(255,255,255,0.28);
+                color: white;
+            }
+
             .header-title {
                 font-size: 32px;
                 font-weight: 800;
@@ -163,34 +190,46 @@ def render_html_content(
                 padding: 40px;
             }
 
-            .word-group {
-                margin-bottom: 32px;
-                background: #fafafa;
-                border-radius: 12px;
-                padding: 24px;
+            /* 热榜两栏布局 */
+            .hotlist-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 20px;
+                align-items: start;
             }
 
-            .word-group:first-child {
-                margin-top: 0;
+            @media (max-width: 768px) {
+                .hotlist-grid { grid-template-columns: 1fr; }
+            }
+
+            .word-group {
+                margin-bottom: 0;
+                background: #fafafa;
+                border-radius: 12px;
+                padding: 20px;
+                break-inside: avoid;
             }
 
             .word-header {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                margin-bottom: 20px;
+                margin-bottom: 16px;
                 padding-bottom: 8px;
                 border-bottom: 1px solid #f0f0f0;
+                flex-wrap: wrap;
+                gap: 8px;
             }
 
             .word-info {
                 display: flex;
                 align-items: center;
-                gap: 12px;
+                gap: 10px;
+                flex-wrap: wrap;
             }
 
             .word-name {
-                font-size: 20px;
+                font-size: 18px;
                 font-weight: 700;
                 color: #1a1a1a;
             }
@@ -207,6 +246,27 @@ def render_html_content(
             .word-index {
                 color: #999;
                 font-size: 12px;
+                margin-left: auto;
+            }
+
+            /* 舆情情感标签 */
+            .sentiment-tag {
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                font-size: 11px;
+                font-weight: 600;
+                padding: 3px 9px;
+                border-radius: 20px;
+                white-space: nowrap;
+                border: 1px solid currentColor;
+            }
+            .sentiment-critical {
+                animation: pulse-red 2s infinite;
+            }
+            @keyframes pulse-red {
+                0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.3); }
+                50%       { box-shadow: 0 0 0 4px rgba(220,38,38,0); }
             }
 
             .news-item {
@@ -954,82 +1014,28 @@ def render_html_content(
                 font-weight: 500;
             }
 
-            /* AI 分析区块样式 */
-            .ai-section {
-                margin-top: 32px;
-                padding: 32px;
-                background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 50%, #fce7f3 100%);
-                border-radius: 16px;
-                border: 1px solid #c7d2fe;
-            }
-
-            .ai-section-header {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                margin-bottom: 20px;
-            }
-
-            .ai-section-title {
-                font-size: 24px;
-                font-weight: 700;
-                color: #3730a3;
-            }
-
-            .ai-section-badge {
-                background: #0ea5e9;
-                color: white;
-                font-size: 11px;
-                font-weight: 600;
-                padding: 3px 8px;
-                border-radius: 4px;
-            }
-
-            .ai-block {
-                margin-bottom: 16px;
-                padding: 16px;
-                background: white;
-                border-radius: 8px;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            }
-
-            .ai-block:last-child {
-                margin-bottom: 0;
-            }
-
-            .ai-block-title {
-                font-size: 14px;
-                font-weight: 600;
-                color: #0369a1;
-                margin-bottom: 8px;
-            }
-
-            .ai-block-content {
-                font-size: 14px;
-                line-height: 1.6;
-                color: #334155;
-                white-space: pre-wrap;
-            }
-
-            .ai-error {
-                padding: 16px;
-                background: #fef2f2;
-                border: 1px solid #fecaca;
-                border-radius: 8px;
-                color: #991b1b;
-                font-size: 14px;
-            }
+            /* AI 分析区块样式（保留以兼容旧数据，但不再渲染） */
         </style>
     </head>
     <body>
         <div class="container">
             <div class="header">
                 <div class="save-buttons">
-                    <button class="save-btn" onclick="requestAIAnalysis()">AI 解读</button>
                     <button class="save-btn" onclick="saveAsImage()">保存为图片</button>
                     <button class="save-btn" onclick="saveAsMultipleImages()">分段保存</button>
                 </div>
-                <div class="header-title">热点新闻分析</div>
+                <div class="header-title">""" + html_escape(page_title) + """</div>"""
+
+    # 导航栏（页面切换）
+    if nav_links:
+        html += """
+                <div class="page-nav">"""
+        for link in nav_links:
+            html += f'<a href="{html_escape(link["href"])}" class="page-nav-link">{html_escape(link["label"])}</a>'
+        html += """
+                </div>"""
+
+    html += """
                 <div class="header-info">
                     <div class="info-item">
                         <span class="info-label">报告类型</span>
@@ -1098,6 +1104,8 @@ def render_html_content(
     stats_html = ""
     if report_data["stats"]:
         total_count = len(report_data["stats"])
+        # 两栏 grid 容器开始
+        stats_html += '<div class="hotlist-grid">'
 
         for i, stat in enumerate(report_data["stats"], 1):
             count = stat["count"]
@@ -1112,12 +1120,27 @@ def render_html_content(
 
             escaped_word = html_escape(stat["word"])
 
+            # 情感标签
+            sentiment_html = ""
+            if sentiment_map:
+                level = sentiment_map.get(stat["word"], "")
+                if level:
+                    from trendradar.ai.sentiment import SENTIMENT_LEVELS
+                    info = SENTIMENT_LEVELS.get(level, {})
+                    if info:
+                        sentiment_html = (
+                            f'<span class="sentiment-tag sentiment-{level}" '
+                            f'style="background:{info["bg"]};color:{info["color"]};">'
+                            f'{info["icon"]} {info["label"]}</span>'
+                        )
+
             stats_html += f"""
                 <div class="word-group">
                     <div class="word-header">
                         <div class="word-info">
                             <div class="word-name">{escaped_word}</div>
                             <div class="word-count {count_class}">{count} 条</div>
+                            {sentiment_html}
                         </div>
                         <div class="word-index">{i}/{total_count}</div>
                     </div>"""
@@ -1204,6 +1227,9 @@ def render_html_content(
 
             stats_html += """
                 </div>"""
+
+        # 关闭两栏 grid 容器
+        stats_html += '</div>'
 
     # 给热榜统计添加外层包装
     if stats_html:
@@ -1800,93 +1826,6 @@ def render_html_content(
         </div>
 
         <script>
-            async function requestAIAnalysis() {
-                const button = event.target;
-                const originalText = button.textContent;
-                
-                try {
-                    button.textContent = 'AI Analyzing...';
-                    button.disabled = true;
-                    
-                    // Call backend API for AI analysis
-                    const response = await fetch('http://localhost:3334/api/analyze', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({})
-                    });
-                    
-                    const result = await response.json();
-                    
-                    if (result.success) {
-                        // Create modal to display AI analysis
-                        const modal = document.createElement('div');
-                        modal.style.cssText = `
-                            position: fixed;
-                            top: 0; left: 0; width: 100%; height: 100%;
-                            background: rgba(0,0,0,0.5);
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            z-index: 10000;
-                        `;
-                        
-                        const content = document.createElement('div');
-                        content.style.cssText = `
-                            background: white;
-                            padding: 24px;
-                            border-radius: 12px;
-                            max-width: 800px;
-                            max-height: 80vh;
-                            overflow-y: auto;
-                            box-shadow: 0 4px 24px rgba(0,0,0,0.2);
-                        `;
-                        
-                        // Format content with simple markdown-like styling
-                        let formattedContent = result.content
-                            .replace(/### (.+)/g, '<h3 style="color: #2563eb; margin: 16px 0 8px;">$1</h3>')
-                            .replace(/- (.+)/g, '<li style="margin: 4px 0;">$1</li>')
-                            .replace(/\n\n/g, '<br><br>');
-                        
-                        content.innerHTML = `
-                            <h2 style="margin: 0 0 16px; color: #1e3a8a;">AI Analysis Report</h2>
-                            <div style="font-size: 15px; line-height: 1.7; color: #334155;">${formattedContent}</div>
-                            <button onclick="this.parentElement.parentElement.remove()" 
-                                style="margin-top: 16px; padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
-                                Close
-                            </button>
-                        `;
-                        
-                        modal.appendChild(content);
-                        document.body.appendChild(modal);
-                        
-                        // Close modal when clicking outside
-                        modal.addEventListener('click', (e) => {
-                            if (e.target === modal) modal.remove();
-                        });
-                        
-                        button.textContent = 'Analysis Complete';
-                    } else {
-                        alert('AI Analysis Failed: ' + (result.error || 'Unknown error'));
-                        button.textContent = originalText;
-                    }
-                    
-                    setTimeout(() => {
-                        button.disabled = false;
-                    }, 2000);
-                    
-                } catch (error) {
-                    console.error('AI Analysis Error:', error);
-                    alert('AI Analysis Failed: ' + error.message + '\n\nPlease ensure the API server is running:\npython ai_analysis_api.py');
-                    button.textContent = 'Analysis Failed';
-                    setTimeout(() => {
-                        button.textContent = originalText;
-                        button.disabled = false;
-                    }, 2000);
-                }
-            }
-
             function switchSource(sectionId, index) {
                 // 切换 tab
                 const tabs = document.querySelectorAll(`.source-tab[data-section="${sectionId}"]`);
@@ -2220,5 +2159,140 @@ def render_html_content(
     </body>
     </html>
     """
+
+    return html
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 独立页面：热榜新闻
+# ─────────────────────────────────────────────────────────────────────────────
+
+def render_hotlist_page(
+    report_data: Dict,
+    total_titles: int,
+    mode: str = "daily",
+    *,
+    get_time_func: Optional[Callable[[], datetime]] = None,
+    display_mode: str = "keyword",
+    sentiment_map: Optional[Dict[str, str]] = None,
+) -> str:
+    """渲染独立热榜新闻页面（只含热榜 hotlist + new_items 区域）"""
+    return render_html_content(
+        report_data=report_data,
+        total_titles=total_titles,
+        mode=mode,
+        region_order=["new_items", "hotlist"],
+        get_time_func=get_time_func,
+        display_mode=display_mode,
+        show_new_section=True,
+        sentiment_map=None,          # 热榜页不显示情感标签
+        page_title="热榜新闻",
+        nav_links=[
+            {"href": "sentiment.html", "label": "舆情监控"},
+            {"href": "/admin/", "label": "⚙ 管理配置"},
+        ],
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 独立页面：舆情监控
+# ─────────────────────────────────────────────────────────────────────────────
+
+def render_sentiment_page(
+    report_data: Dict,
+    total_titles: int,
+    mode: str = "incremental",
+    *,
+    get_time_func: Optional[Callable[[], datetime]] = None,
+    rss_items: Optional[List[Dict]] = None,
+    rss_new_items: Optional[List[Dict]] = None,
+    sentiment_map: Optional[Dict[str, str]] = None,
+) -> str:
+    """渲染独立舆情监控页面（含 hotlist + rss + 情感标签）"""
+    html = render_html_content(
+        report_data=report_data,
+        total_titles=total_titles,
+        mode=mode,
+        region_order=["new_items", "hotlist", "rss"],
+        get_time_func=get_time_func,
+        rss_items=rss_items,
+        rss_new_items=rss_new_items,
+        display_mode="keyword",
+        show_new_section=True,
+        sentiment_map=sentiment_map,
+        page_title="舆情监控",
+        nav_links=[
+            {"href": "hotlist.html", "label": "热榜新闻"},
+            {"href": "/admin/", "label": "⚙ 管理配置"},
+        ],
+    )
+
+    # 检查内容是否为空（没有热榜词组也没有 RSS 分组）
+    has_content = bool(
+        (report_data.get("stats")) or rss_items
+    )
+
+    # 在 </div>\n\n            <div class="footer"> 之前注入更新按钮和空状态提示
+    update_block = """
+            <div id="sentiment-update-bar" style="padding:20px 40px 0;text-align:center">"""
+
+    if not has_content:
+        update_block += """
+                <div style="padding:48px 24px;background:#f8fafc;border-radius:12px;border:1px dashed #cbd5e1;margin-bottom:20px">
+                    <div style="font-size:40px;margin-bottom:12px">📭</div>
+                    <div style="font-size:16px;font-weight:600;color:#475569;margin-bottom:6px">暂无舆情数据</div>
+                    <div style="font-size:13px;color:#94a3b8;margin-bottom:20px">请先在管理配置中设置监控关键词，然后点击下方按钮更新数据</div>
+                </div>"""
+
+    update_block += """
+                <button id="btn-update-sentiment"
+                    onclick="updateSentiment()"
+                    style="background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border:none;padding:10px 28px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .2s">
+                    🔄 立即更新舆情数据
+                </button>
+                <span id="update-status" style="margin-left:12px;font-size:13px;color:#64748b"></span>
+            </div>
+            <script>
+            function updateSentiment() {
+                var btn = document.getElementById('btn-update-sentiment');
+                var st  = document.getElementById('update-status');
+                btn.disabled = true;
+                btn.style.opacity = '0.6';
+                btn.textContent  = '更新中，请稍候...';
+                st.textContent   = '';
+                fetch('/admin/api/crawl/sentiment', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: '{}'
+                })
+                .then(function(r){ return r.json(); })
+                .then(function(d){
+                    if (d.ok) {
+                        st.style.color = '#059669';
+                        st.textContent = '✅ 更新成功，正在刷新...';
+                        setTimeout(function(){ location.reload(); }, 1200);
+                    } else {
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        btn.textContent = '🔄 立即更新舆情数据';
+                        st.style.color = '#dc2626';
+                        st.textContent = '❌ 更新失败：' + (d.error || '未知错误');
+                    }
+                })
+                .catch(function(e){
+                    btn.disabled = false;
+                    btn.style.opacity = '1';
+                    btn.textContent = '🔄 立即更新舆情数据';
+                    st.style.color = '#dc2626';
+                    st.textContent = '❌ 请求失败，请确认管理服务已启动';
+                });
+            }
+            </script>"""
+
+    # 注入到 footer 之前
+    footer_marker = '\n            <div class="footer">'
+    insert_pos = html.rfind(footer_marker)
+    if insert_pos != -1:
+        html = html[:insert_pos] + update_block + html[insert_pos:]
 
     return html

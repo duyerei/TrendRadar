@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Output / data (generated at runtime)
+output/
+crawl.log
+index.html
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets / local env
+.env
+.env.local
+.env.*.local
+
+# Test / temp files
+test.bat
+test_news.py
+_gen_admin.py
+
+# Docs images (not needed for code)
+_image/
+
+# Lock files (optional: keep uv.lock for reproducibility)
+# uv.lock
+
+# Logs
+*.log

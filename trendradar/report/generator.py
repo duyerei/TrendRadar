@@ -154,6 +154,8 @@ def generate_html_report(
     render_html_func: Optional[Callable] = None,
     matches_word_groups_func: Optional[Callable] = None,
     load_frequency_words_func: Optional[Callable] = None,
+    render_hotlist_func: Optional[Callable] = None,
+    render_sentiment_func: Optional[Callable] = None,
 ) -> str:
     """
     生成 HTML 报告
@@ -161,7 +163,9 @@ def generate_html_report(
     每次生成 HTML 后会：
     1. 保存时间戳快照到 output/html/日期/时间.html（历史记录）
     2. 复制到 output/html/latest/{mode}.html（最新报告）
-    3. 复制到 output/index.html 和根目录 index.html（入口）
+    3. 生成独立的 hotlist.html（热榜新闻页）
+    4. 生成独立的 sentiment.html（舆情监控页）
+    5. 复制到 output/index.html 和根目录 index.html（入口，指向热榜页）
 
     Args:
         stats: 统计结果列表
@@ -175,9 +179,11 @@ def generate_html_report(
         output_dir: 输出目录
         date_folder: 日期文件夹名称
         time_filename: 时间文件名
-        render_html_func: HTML 渲染函数
+        render_html_func: 合并报告 HTML 渲染函数
         matches_word_groups_func: 词组匹配函数
         load_frequency_words_func: 加载频率词函数
+        render_hotlist_func: 热榜独立页渲染函数（可选）
+        render_sentiment_func: 舆情独立页渲染函数（可选）
 
     Returns:
         str: 生成的 HTML 文件路径（时间戳快照路径）
@@ -202,13 +208,12 @@ def generate_html_report(
         load_frequency_words_func,
     )
 
-    # 渲染 HTML 内容
+    # 渲染合并报告 HTML 内容
     if render_html_func:
         html_content = render_html_func(
             report_data, total_titles, mode, update_info
         )
     else:
-        # 默认简单 HTML
         html_content = f"<html><body><h1>Report</h1><pre>{report_data}</pre></body></html>"
 
     # 1. 保存时间戳快照（历史记录）
@@ -222,15 +227,35 @@ def generate_html_report(
     with open(latest_file, "w", encoding="utf-8") as f:
         f.write(html_content)
 
-    # 3. 复制到 index.html（入口）
-    # output/index.html（供 Docker Volume 挂载访问）
+    # 3. 生成独立热榜页 hotlist.html
+    if render_hotlist_func:
+        try:
+            hotlist_html = render_hotlist_func(report_data, total_titles, mode, update_info)
+            hotlist_file = latest_dir / "hotlist.html"
+            with open(hotlist_file, "w", encoding="utf-8") as f:
+                f.write(hotlist_html)
+            print(f"热榜页已生成: {hotlist_file}")
+        except Exception as e:
+            print(f"热榜页生成失败: {e}")
+
+    # 4. 生成独立舆情页 sentiment.html（由调用方通过 render_sentiment_func 传入）
+    if render_sentiment_func:
+        try:
+            sentiment_html = render_sentiment_func(report_data, total_titles, mode, update_info)
+            sentiment_file = latest_dir / "sentiment.html"
+            with open(sentiment_file, "w", encoding="utf-8") as f:
+                f.write(sentiment_html)
+            print(f"舆情页已生成: {sentiment_file}")
+        except Exception as e:
+            print(f"舆情页生成失败: {e}")
+
+    # 5. 复制到 index.html（入口，默认指向热榜页内容）
+    index_content = hotlist_html if render_hotlist_func and 'hotlist_html' in dir() else html_content
     output_index = Path(output_dir) / "index.html"
     with open(output_index, "w", encoding="utf-8") as f:
-        f.write(html_content)
-
-    # 根目录 index.html（供 GitHub Pages 访问）
+        f.write(index_content)
     root_index = Path("index.html")
     with open(root_index, "w", encoding="utf-8") as f:
-        f.write(html_content)
+        f.write(index_content)
 
     return snapshot_file

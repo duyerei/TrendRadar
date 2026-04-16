@@ -42,9 +42,9 @@ def _compare_version(local: str, remote: str) -> str:
     remote_tuple = _parse_version(remote)
 
     if local_tuple < remote_tuple:
-        return "⚠️ 需要更新"
+        return "[需要更新]"
     elif local_tuple > remote_tuple:
-        return "🔮 超前版本"
+        return "[超前版本]"
     else:
         return "✅ 已是最新"
 
@@ -576,6 +576,64 @@ class NewsAnalyzer:
             traceback.print_exc(file=sys.stderr)
             return AIAnalysisResult(success=False, error=f"{error_type}: {error_msg}")
 
+    def _run_sentiment_analysis(self, stats: List[Dict]) -> Dict[str, str]:
+        """
+        对 stats 中每个关键词组进行情感分析，返回 {word: level} 映射。
+        结果缓存到 output/sentiment_cache.json，同一天同一组词不重复调用。
+        """
+        if not stats:
+            return {}
+
+        import json as _json
+        from pathlib import Path as _Path
+
+        cache_file = _Path("output/sentiment_cache.json")
+        today = self.ctx.format_date()
+
+        # 读取缓存
+        cache = {}
+        if cache_file.exists():
+            try:
+                cache = _json.loads(cache_file.read_text(encoding="utf-8"))
+            except Exception:
+                cache = {}
+
+        # 过滤出今天还没分析过的词组
+        today_cache = cache.get(today, {})
+        pending = [s for s in stats if s.get("word") and s["word"] not in today_cache]
+
+        if not pending:
+            print(f"[情感分析] 使用缓存结果: {today_cache}")
+            return today_cache
+
+        try:
+            from trendradar.ai.client import AIClient
+            from trendradar.ai.sentiment import analyze_sentiment_batch
+            ai_cfg = self.ctx.config.get("AI", {})
+            client = AIClient(ai_cfg)
+            valid, _ = client.validate_config()
+            if not valid:
+                return today_cache
+
+            print(f"[情感分析] 正在分析 {len(pending)} 个关键词组...")
+            new_results = analyze_sentiment_batch(pending, client)
+
+            # 合并并写入缓存
+            today_cache.update(new_results)
+            cache[today] = today_cache
+            # 只保留最近 3 天的缓存
+            old_dates = sorted(cache.keys())[:-3]
+            for d in old_dates:
+                del cache[d]
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(_json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            print(f"[情感分析] 完成: {today_cache}")
+            return today_cache
+        except Exception as e:
+            print(f"[情感分析] 跳过: {e}")
+            return today_cache
+
     def _load_analysis_data(
         self,
         quiet: bool = False,
@@ -641,6 +699,8 @@ class NewsAnalyzer:
         id_to_name: Dict,
         title_info: Optional[Dict] = None,
         rss_items: Optional[List[Dict]] = None,
+        *,
+        force: bool = False,
     ) -> Optional[Dict]:
         """
         从原始数据中提取独立展示区数据
@@ -658,12 +718,24 @@ class NewsAnalyzer:
         regions = display_config.get("REGIONS", {})
         standalone_config = display_config.get("STANDALONE", {})
 
-        if not regions.get("STANDALONE", False):
+        if not force and not regions.get("STANDALONE", False):
             return None
 
         platform_ids = standalone_config.get("PLATFORMS", [])
         rss_feed_ids = standalone_config.get("RSS_FEEDS", [])
         max_items = standalone_config.get("MAX_ITEMS", 20)
+
+        # 生成 HTML 报告的极简四板块页面时，允许不配置 platforms/rss_feeds：默认展示全部
+        if force:
+            if not platform_ids:
+                platform_ids = list(results.keys())
+
+            if not rss_feed_ids and rss_items:
+                rss_feed_ids = []
+                for item in rss_items:
+                    feed_id = item.get("feed_id", "")
+                    if feed_id and feed_id not in rss_feed_ids:
+                        rss_feed_ids.append(feed_id)
 
         if not platform_ids and not rss_feed_ids:
             return None
@@ -832,6 +904,19 @@ class NewsAnalyzer:
                 stats, rss_items, mode, report_type, id_to_name, current_results=data_source
             )
 
+        # 为四个板块生成专门深入解读（用于极简四框报告）
+        # 注意：会额外产生 4 次模型调用（国内/AI科技/财经/币圈）。
+        if standalone_data is not None:
+            section_analyses = self._generate_section_analyses_for_report(
+                standalone_data=standalone_data,
+                ai_analysis_config=ai_config,
+            )
+            if section_analyses:
+                standalone_data["section_analyses"] = section_analyses
+
+        # 舆情情感分析（轻量 AI 调用，为每个关键词组打情感标签）
+        sentiment_map = self._run_sentiment_analysis(stats)
+
         # HTML生成（如果启用）
         html_file = None
         if self.ctx.config["STORAGE"]["FORMATS"]["HTML"]:
@@ -847,9 +932,163 @@ class NewsAnalyzer:
                 rss_new_items=rss_new_items,
                 ai_analysis=ai_result,
                 standalone_data=standalone_data,
+                sentiment_map=sentiment_map,
             )
 
         return stats, html_file, ai_result
+
+    def _generate_section_analyses_for_report(
+        self,
+        *,
+        standalone_data: Dict,
+        ai_analysis_config: Dict,
+        display_limit: int = 15,
+    ) -> Optional[Dict[str, str]]:
+        """为四个板块生成专门深入AI解读。
+
+        Returns:
+            dict: {"domestic": str, "tech": str, "finance": str, "crypto": str}
+        """
+        if not ai_analysis_config.get("ENABLED", False):
+            return None
+
+        try:
+            from trendradar.ai.client import AIClient
+        except Exception:
+            return None
+
+        ai_cfg = self.ctx.config.get("AI", {})
+        client = AIClient(ai_cfg)
+        valid, _ = client.validate_config()
+        if not valid:
+            return None
+
+        platforms = standalone_data.get("platforms", []) or []
+        rss_feeds = standalone_data.get("rss_feeds", []) or []
+
+        # ===== 分类规则（需与 HTML 渲染保持一致） =====
+        domestic_platform_ids = {
+            "toutiao",
+            "baidu",
+            "weibo",
+            "zhihu",
+            "douyin",
+            "tieba",
+            "bilibili-hot-search",
+            "thepaper",
+            "ifeng",
+        }
+        finance_platform_ids = {"cls-hot", "wallstreetcn-hot"}
+        global_finance_rss_ids = {"yahoo-finance", "reuters"}
+        global_ai_tech_rss_ids = {
+            "hacker-news",
+            "techcrunch",
+            "the-verge",
+            "wired",
+            "ars-technica",
+            "bbc-tech",
+            "ai-arxiv",
+        }
+        crypto_rss_ids = {"coindesk", "cointelegraph"}
+
+        def take_top_news_from_sources(sources: List[Dict], limit: int) -> List[Dict]:
+            items: List[Dict] = []
+            for src in sources:
+                src_name = src.get("name", src.get("id", ""))
+                for it in src.get("items", []) or []:
+                    items.append({
+                        "source": src_name,
+                        "title": it.get("title", ""),
+                        "rank": it.get("rank", 0),
+                        "published_at": it.get("published_at", ""),
+                    })
+                    if len(items) >= limit:
+                        return items
+            return items
+
+        domestic_sources = []
+        for p in platforms:
+            pid = p.get("id", "")
+            if pid and pid in domestic_platform_ids:
+                domestic_sources.append(p)
+
+        tech_sources = []
+        finance_sources = []
+        crypto_sources = []
+
+        # 财经：平台热榜（与HTML渲染保持一致）
+        for p in platforms:
+            pid = p.get("id", "")
+            if pid and pid in finance_platform_ids:
+                finance_sources.append(p)
+
+        for f in rss_feeds:
+            fid = f.get("id", "")
+            if fid in global_ai_tech_rss_ids:
+                tech_sources.append(f)
+            elif fid in global_finance_rss_ids:
+                finance_sources.append(f)
+            elif fid in crypto_rss_ids:
+                crypto_sources.append(f)
+
+        sections = {
+            "domestic": {
+                "name": "国内头条",
+                "items": take_top_news_from_sources(domestic_sources, display_limit),
+            },
+            "tech": {
+                "name": "全球AI科技头条",
+                "items": take_top_news_from_sources(tech_sources, display_limit),
+            },
+            "finance": {
+                "name": "全球财经头条",
+                "items": take_top_news_from_sources(finance_sources, display_limit),
+            },
+            "crypto": {
+                "name": "币圈头条",
+                "items": take_top_news_from_sources(crypto_sources, display_limit),
+            },
+        }
+
+        system_prompt = (
+            "你是一名专业的新闻分析师。请用中文对给定板块的新闻标题做深入解读。\n"
+            "要求：\n"
+            "1) 先用一句话总结该板块今日主线\n"
+            "2) 用要点列出3-5条关键趋势/驱动因素\n"
+            "3) 给出风险与机会各2条\n"
+            "4) 给出接下来24小时最值得关注的3个观察点\n"
+            "注意：只基于提供的标题与来源推断，不要编造具体数据。"
+        )
+
+        analyses: Dict[str, str] = {}
+        for section_id, sec in sections.items():
+            sec_name = sec["name"]
+            news_items = sec["items"]
+            if not news_items:
+                analyses[section_id] = f"{sec_name}暂无可用资讯，暂不生成解读。"
+                continue
+
+            lines = []
+            for idx, it in enumerate(news_items, 1):
+                source = it.get("source", "")
+                title = it.get("title", "")
+                if not title:
+                    continue
+                lines.append(f"{idx}. [{source}] {title}")
+
+            user_prompt = f"板块：{sec_name}\n新闻列表：\n" + "\n".join(lines)
+
+            content = client.chat(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.4,
+                max_tokens=900,
+            )
+            analyses[section_id] = (content or "").strip()
+
+        return analyses
 
     def _send_notification_if_needed(
         self,
@@ -1003,6 +1242,17 @@ class NewsAnalyzer:
 
     def _crawl_data(self) -> Tuple[Dict, Dict, List]:
         """执行数据爬取"""
+        # 清理历史数据：删除今天以前的旧数据
+        try:
+            backend = self.storage_manager.get_backend()
+            if hasattr(backend, 'cleanup_old_data'):
+                # 保留0天 = 只保留今天，删除以前的所有数据
+                deleted = backend.cleanup_old_data(retention_days=0)
+                if deleted > 0:
+                    print(f"[清理] 已删除 {deleted} 个历史数据文件/目录")
+        except Exception as e:
+            print(f"[清理] 清理历史数据时出错: {e}")
+        
         ids = []
         for platform in self.ctx.platforms:
             if "name" in platform:
@@ -1184,6 +1434,11 @@ class NewsAnalyzer:
             new_items_dict = self.storage_manager.detect_new_rss_items(rss_data)
             if new_items_dict:
                 raw_rss_items = self._convert_rss_items_to_list(new_items_dict, rss_data.id_to_name)
+            else:
+                # 第一次爬取或没有新增时，回退到当天全量数据作为原始条目
+                all_data = self.storage_manager.get_rss_data(rss_data.date)
+                if all_data:
+                    raw_rss_items = self._convert_rss_items_to_list(all_data.items, all_data.id_to_name)
         elif self.report_mode == "current":
             latest_data = self.storage_manager.get_latest_rss_data(rss_data.date)
             if latest_data:
@@ -1209,8 +1464,23 @@ class NewsAnalyzer:
         if self.report_mode == "incremental":
             # 增量模式：统计条目就是新增条目
             if not new_items_list:
-                print("[RSS] 增量模式：没有新增 RSS 条目")
-                return None, None, raw_rss_items
+                print("[RSS] 增量模式：没有新增 RSS 条目，回退到当天全量数据")
+                # 舆情页需要显示当天所有 RSS 数据，不能因为没有新增就返回空
+                if not raw_rss_items:
+                    return None, None, raw_rss_items
+                rss_stats, total = count_rss_frequency(
+                    rss_items=raw_rss_items,
+                    word_groups=word_groups,
+                    filter_words=filter_words,
+                    global_filters=global_filters,
+                    new_items=None,
+                    max_news_per_keyword=max_news_per_keyword,
+                    sort_by_position_first=sort_by_position_first,
+                    timezone=timezone,
+                    rank_threshold=self.rank_threshold,
+                    quiet=False,
+                )
+                return rss_stats, None, raw_rss_items
 
             rss_stats, total = count_rss_frequency(
                 rss_items=new_items_list,
@@ -1481,7 +1751,11 @@ class NewsAnalyzer:
 
                 # 使用历史数据准备独立展示区数据（包含完整的 title_info）
                 standalone_data = self._prepare_standalone_data(
-                    all_results, historical_id_to_name, historical_title_info, raw_rss_items
+                    all_results,
+                    historical_id_to_name,
+                    historical_title_info,
+                    raw_rss_items,
+                    force=True,
                 )
 
                 stats, html_file, ai_result = self._run_analysis_pipeline(
@@ -1523,7 +1797,11 @@ class NewsAnalyzer:
 
                 # 使用历史数据准备独立展示区数据（包含完整的 title_info）
                 standalone_data = self._prepare_standalone_data(
-                    all_results, historical_id_to_name, historical_title_info, raw_rss_items
+                    all_results,
+                    historical_id_to_name,
+                    historical_title_info,
+                    raw_rss_items,
+                    force=True,
                 )
 
                 stats, html_file, ai_result = self._run_analysis_pipeline(
@@ -1550,7 +1828,11 @@ class NewsAnalyzer:
                 # 没有历史数据时使用当前数据
                 title_info = self._prepare_current_title_info(results, time_info)
                 standalone_data = self._prepare_standalone_data(
-                    results, id_to_name, title_info, raw_rss_items
+                    results,
+                    id_to_name,
+                    title_info,
+                    raw_rss_items,
+                    force=True,
                 )
                 stats, html_file, ai_result = self._run_analysis_pipeline(
                     results,
@@ -1570,7 +1852,11 @@ class NewsAnalyzer:
             # incremental 模式：只使用当前抓取的数据
             title_info = self._prepare_current_title_info(results, time_info)
             standalone_data = self._prepare_standalone_data(
-                results, id_to_name, title_info, raw_rss_items
+                results,
+                id_to_name,
+                title_info,
+                raw_rss_items,
+                force=True,
             )
             stats, html_file, ai_result = self._run_analysis_pipeline(
                 results,
@@ -1628,11 +1914,30 @@ class NewsAnalyzer:
 
             mode_strategy = self._get_mode_strategy()
 
-            # 抓取热榜数据
-            results, id_to_name, failed_ids = self._crawl_data()
+            # ===== 仅重渲染模式：不重新抓取，直接读取本地存储的最新数据 =====
+            if self.ctx.config.get("_RENDER_ONLY", False):
+                from trendradar.storage.base import convert_news_data_to_results
 
-            # 抓取 RSS 数据（如果启用），返回统计条目、新增条目和原始条目
-            rss_items, rss_new_items, raw_rss_items = self._crawl_rss_data()
+                date = self.ctx.format_date()
+                latest_news = self.storage_manager.get_latest_crawl_data(date)
+                if not latest_news:
+                    print("[render-only] 未找到本地最新热榜数据，请先正常运行一次生成数据")
+                    return
+
+                results, id_to_name, _title_info = convert_news_data_to_results(latest_news)
+                failed_ids = latest_news.failed_ids or []
+
+                rss_items, rss_new_items, raw_rss_items = None, None, None
+                if self.ctx.rss_enabled:
+                    latest_rss = self.storage_manager.get_latest_rss_data(date)
+                    if latest_rss:
+                        rss_items, rss_new_items, raw_rss_items = self._process_rss_data_by_mode(latest_rss)
+            else:
+                # 抓取热榜数据
+                results, id_to_name, failed_ids = self._crawl_data()
+
+                # 抓取 RSS 数据（如果启用），返回统计条目、新增条目和原始条目
+                rss_items, rss_new_items, raw_rss_items = self._crawl_rss_data()
 
             # 执行模式策略，传递 RSS 数据用于合并推送
             self._execute_mode_strategy(
@@ -1647,6 +1952,117 @@ class NewsAnalyzer:
                 raise
         finally:
             # 清理资源（包括过期数据清理和数据库连接关闭）
+            self.ctx.cleanup()
+
+    def run_sentiment_only(self) -> None:
+        """只爬取 RSS 并重新生成 sentiment.html，不爬热榜"""
+        try:
+            print("=" * 60)
+            print("舆情独立更新模式")
+            print("=" * 60)
+
+            if not self.ctx.rss_enabled:
+                print("[舆情] RSS 未启用，无法更新舆情数据")
+                return
+
+            date = self.ctx.format_date()
+
+            # 先爬取 RSS 并保存到数据库
+            self._crawl_rss_data()
+
+            # 用全量 RSS 数据做统计（绕过新鲜度过滤）
+            # 通过 storage_manager 读取全量数据，然后不经过新鲜度过滤直接构建列表
+            rss_items = None
+            try:
+                from trendradar.core.analyzer import count_rss_frequency
+                word_groups_rss, filter_words_rss, global_filters_rss = self.ctx.load_frequency_words()
+
+                all_rss_data = self.storage_manager.get_rss_data(date)
+                if all_rss_data:
+                    all_raw_rss = []
+                    for feed_id, items in all_rss_data.items.items():
+                        feed_name = all_rss_data.id_to_name.get(feed_id, feed_id)
+                        for item in items:
+                            all_raw_rss.append({
+                                "title": item.title,
+                                "feed_id": feed_id,
+                                "feed_name": feed_name,
+                                "url": item.url or "",
+                                "published_at": item.published_at or "",
+                                "summary": getattr(item, "summary", "") or "",
+                                "author": getattr(item, "author", "") or "",
+                            })
+                    print(f"[舆情] 全量 RSS: {len(all_raw_rss)} 条")
+                    if all_raw_rss:
+                        rss_items, total_rss = count_rss_frequency(
+                            rss_items=all_raw_rss,
+                            word_groups=word_groups_rss,
+                            filter_words=filter_words_rss,
+                            global_filters=global_filters_rss,
+                            timezone=self.ctx.timezone,
+                            rank_threshold=self.rank_threshold,
+                            quiet=False,
+                        )
+                        print(f"[舆情] RSS 统计: {len(rss_items)} 组, {total_rss} 条")
+                        if not rss_items:
+                            rss_items = None
+            except Exception as e:
+                print(f"[舆情] RSS 统计失败: {e}")
+                import traceback; traceback.print_exc()
+
+            # 读取最新热榜数据（用于生成 sentiment.html 的热榜部分）
+            word_groups, filter_words, global_filters = self.ctx.load_frequency_words()
+            from trendradar.storage.base import convert_news_data_to_results
+            latest_news = self.storage_manager.get_latest_crawl_data(date)
+            if latest_news:
+                results, id_to_name, _title_info = convert_news_data_to_results(latest_news)
+                failed_ids = latest_news.failed_ids or []
+                title_info = self._prepare_current_title_info(results, self.ctx.format_time())
+                new_titles = self.ctx.detect_new_titles(self.ctx.platform_ids)
+                stats, total_titles = self.ctx.count_frequency(
+                    results, word_groups, filter_words, id_to_name,
+                    title_info, new_titles,
+                    mode=self.report_mode,
+                    global_filters=global_filters,
+                    quiet=True,
+                )
+            else:
+                print("[舆情] 未找到热榜数据，sentiment.html 将只显示 RSS 内容")
+                stats, total_titles, id_to_name, failed_ids = [], 0, {}, []
+
+            # 情感分析
+            sentiment_map = self._run_sentiment_analysis(stats)
+
+            # 准备报告数据
+            report_data = self.ctx.prepare_report(
+                stats, failed_ids=failed_ids,
+                new_titles=None, id_to_name=id_to_name,
+                mode=self.report_mode,
+            )
+
+            # 只生成 sentiment.html
+            from pathlib import Path as _Path
+            from trendradar.report.html import render_sentiment_page
+            sentiment_html = render_sentiment_page(
+                report_data=report_data,
+                total_titles=total_titles,
+                mode=self.report_mode,
+                get_time_func=self.ctx.get_time,
+                rss_items=rss_items,
+                rss_new_items=None,
+                sentiment_map=sentiment_map,
+            )
+            latest_dir = _Path("output/html/latest")
+            latest_dir.mkdir(parents=True, exist_ok=True)
+            sentiment_file = latest_dir / "sentiment.html"
+            sentiment_file.write_text(sentiment_html, encoding="utf-8")
+            print(f"[舆情] sentiment.html 已更新: {sentiment_file}")
+
+        except Exception as e:
+            print(f"[舆情] 更新失败: {e}")
+            if self.ctx.config.get("DEBUG", False):
+                raise
+        finally:
             self.ctx.cleanup()
 
 
@@ -1702,6 +2118,18 @@ def main():
         help="忽略 once_per_day 限制，强制 AI 分析"
     )
 
+    parser.add_argument(
+        "--render-only",
+        action="store_true",
+        help="仅使用本地存储中最新数据重新生成报告/HTML（不重新抓取）"
+    )
+
+    parser.add_argument(
+        "--sentiment-only",
+        action="store_true",
+        help="只爬取 RSS 数据并重新生成 sentiment.html，不爬热榜"
+    )
+
     args = parser.parse_args()
 
     debug_mode = False
@@ -1722,6 +2150,14 @@ def main():
         if args.force_ai:
             config["_FORCE_AI"] = True
             print("[CLI] 已启用强制 AI 分析模式，将忽略 once_per_day 限制")
+
+        if args.render_only:
+            config["_RENDER_ONLY"] = True
+            print("[CLI] 已启用仅重渲染模式：将使用本地SQLite最新数据生成HTML，不重新抓取")
+
+        if args.sentiment_only:
+            config["_SENTIMENT_ONLY"] = True
+            print("[CLI] 已启用舆情独立模式：只爬取 RSS 并更新 sentiment.html")
 
         version_url = config.get("VERSION_CHECK_URL", "")
         configs_version_url = config.get("CONFIGS_VERSION_CHECK_URL", "")
@@ -1744,15 +2180,18 @@ def main():
 
         # 获取 debug 配置
         debug_mode = analyzer.ctx.config.get("DEBUG", False)
-        analyzer.run()
+        if config.get("_SENTIMENT_ONLY"):
+            analyzer.run_sentiment_only()
+        else:
+            analyzer.run()
     except FileNotFoundError as e:
-        print(f"❌ 配置文件错误: {e}")
+        print(f"[ERROR] 配置文件错误: {e}")
         print("\n请确保以下文件存在:")
         print("  • config/config.yaml")
         print("  • config/frequency_words.txt")
         print("\n参考项目文档进行正确配置")
     except Exception as e:
-        print(f"❌ 程序运行错误: {e}")
+        print(f"[ERROR] 程序运行错误: {e}")
         if debug_mode:
             raise
 

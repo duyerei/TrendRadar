@@ -301,8 +301,9 @@ class AppContext:
         rss_new_items: Optional[List[Dict]] = None,
         ai_analysis: Optional[Any] = None,
         standalone_data: Optional[Dict] = None,
+        sentiment_map: Optional[Dict] = None,
     ) -> str:
-        """生成HTML报告"""
+        """生成HTML报告（同时生成合并报告、热榜页、舆情页）"""
         return generate_html_report(
             stats=stats,
             total_titles=total_titles,
@@ -315,9 +316,11 @@ class AppContext:
             output_dir="output",
             date_folder=self.format_date(),
             time_filename=self.format_time(),
-            render_html_func=lambda *args, **kwargs: self.render_html(*args, rss_items=rss_items, rss_new_items=rss_new_items, ai_analysis=ai_analysis, standalone_data=standalone_data, **kwargs),
+            render_html_func=lambda *args, **kwargs: self.render_html(*args, rss_items=rss_items, rss_new_items=rss_new_items, ai_analysis=ai_analysis, standalone_data=standalone_data, sentiment_map=sentiment_map, **kwargs),
             matches_word_groups_func=self.matches_word_groups,
             load_frequency_words_func=self.load_frequency_words,
+            render_hotlist_func=lambda *args, **kwargs: self.render_hotlist(*args, sentiment_map=sentiment_map, **kwargs),
+            render_sentiment_func=lambda *args, **kwargs: self.render_sentiment(*args, rss_items=rss_items, rss_new_items=rss_new_items, sentiment_map=sentiment_map, **kwargs),
         )
 
     def render_html(
@@ -330,8 +333,9 @@ class AppContext:
         rss_new_items: Optional[List[Dict]] = None,
         ai_analysis: Optional[Any] = None,
         standalone_data: Optional[Dict] = None,
+        sentiment_map: Optional[Dict] = None,
     ) -> str:
-        """渲染HTML内容"""
+        """渲染合并报告 HTML 内容"""
         return render_html_content(
             report_data=report_data,
             total_titles=total_titles,
@@ -345,6 +349,53 @@ class AppContext:
             ai_analysis=ai_analysis,
             show_new_section=self.show_new_section,
             standalone_data=standalone_data,
+            sentiment_map=sentiment_map,
+            nav_links=[
+                {"href": "hotlist.html", "label": "热榜新闻"},
+                {"href": "sentiment.html", "label": "舆情监控"},
+                {"href": "/admin/", "label": "⚙ 管理配置"},
+            ],
+        )
+
+    def render_hotlist(
+        self,
+        report_data: Dict,
+        total_titles: int,
+        mode: str = "daily",
+        update_info: Optional[Dict] = None,
+        sentiment_map: Optional[Dict] = None,
+    ) -> str:
+        """渲染独立热榜页"""
+        from trendradar.report.html import render_hotlist_page
+        return render_hotlist_page(
+            report_data=report_data,
+            total_titles=total_titles,
+            mode=mode,
+            get_time_func=self.get_time,
+            display_mode=self.display_mode,
+            sentiment_map=sentiment_map,
+        )
+
+    def render_sentiment(
+        self,
+        report_data: Dict,
+        total_titles: int,
+        mode: str = "incremental",
+        update_info: Optional[Dict] = None,
+        rss_items: Optional[List[Dict]] = None,
+        rss_new_items: Optional[List[Dict]] = None,
+        sentiment_map: Optional[Dict] = None,
+    ) -> str:
+        """渲染独立舆情监控页"""
+        from trendradar.report.html import render_sentiment_page
+        return render_sentiment_page(
+            report_data=report_data,
+            total_titles=total_titles,
+            mode=mode,
+            get_time_func=self.get_time,
+            rss_items=rss_items,
+            rss_new_items=rss_new_items,
+            sentiment_map=sentiment_map,
         )
 
     # === 通知内容渲染 ===

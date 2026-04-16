@@ -369,15 +369,18 @@ class LocalStorageBackend(SQLiteStorageMixin, StorageBackend):
         - output/html/{date}/    -> 删除过期的日期目录
 
         Args:
-            retention_days: 保留天数（0 表示不清理）
+            retention_days: 保留天数（0 表示只保留今天，删除以前的所有数据；>0 表示保留最近 N 天）
 
         Returns:
             删除的文件/目录数量
         """
-        if retention_days <= 0:
+        # retention_days < 0 表示不清理，直接返回
+        if retention_days < 0:
             return 0
 
         deleted_count = 0
+        # retention_days=0 表示保留今天，删除昨天及以前
+        # retention_days>0 表示保留最近 N 天（今天+前N-1天）
         cutoff_date = self._get_configured_time() - timedelta(days=retention_days)
 
         def parse_date_from_name(name: str) -> Optional[datetime]:
