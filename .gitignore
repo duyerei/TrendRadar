@@ -50,3 +50,6 @@ _image/
 
 # Logs
 *.log
+
+# GitHub Actions / workflows (not needed for fork)
+.github/
